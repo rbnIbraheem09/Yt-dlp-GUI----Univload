@@ -2,7 +2,11 @@
   "permissions": {
     "allow": [
       "Bash(npm install:*)",
-      "Bash(npx vite:*)"
+      "Bash(npx vite:*)",
+      "Bash(ls \"/Users/ibraheemfiraz/Desktop/Yt-DLP GUI/\"*.js \"/Users/ibraheemfiraz/Desktop/Yt-DLP GUI/\"*.cjs)",
+      "Bash(ls \"/Users/ibraheemfiraz/Desktop/Yt-DLP GUI/src/main/\"*.js)",
+      "Bash(ls \"/Users/ibraheemfiraz/Desktop/Yt-DLP GUI/\"*.js)",
+      "Bash(npm run:*)"
     ]
   }
 }
