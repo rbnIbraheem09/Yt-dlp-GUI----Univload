@@ -1,16 +1,20 @@
 {
-  "name": "yt-dlp-gui",
+  "name": "unifetch",
   "version": "1.0.0",
-  "description": "A modern desktop GUI for yt-dlp",
+  "description": "Download any video. No terminal needed.",
+  "productName": "UniFetch",
+  "author": "Ibraheem Firaz",
   "main": "src/main/index.js",
   "scripts": {
     "dev": "concurrently -k -n RENDERER,ELECTRON -c cyan,yellow \"vite\" \"wait-on http://localhost:5173 && electron .\"",
     "build:renderer": "vite build",
     "build": "vite build && electron-builder",
+    "build:mac": "vite build && electron-builder --mac",
+    "build:win": "vite build && electron-builder --win",
+    "build:linux": "vite build && electron-builder --linux",
     "preview": "vite preview"
   },
   "keywords": [],
-  "author": "",
   "license": "MIT",
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.3",
@@ -18,6 +22,8 @@
     "concurrently": "^9.1.2",
     "electron": "^35.1.2",
     "electron-builder": "^26.0.12",
+    "electron-icon-builder": "^2.0.1",
+    "sharp": "^0.34.5",
     "tailwindcss": "^4.1.3",
     "vite": "^6.3.1",
     "wait-on": "^8.0.3"
@@ -26,19 +32,5 @@
     "electron-store": "^8.2.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
-  },
-  "build": {
-    "appId": "com.ytdlp.gui",
-    "productName": "yt-dlp GUI",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "dist/renderer/**",
-      "src/main/**"
-    ],
-    "mac": {
-      "category": "public.app-category.utilities"
-    }
   }
 }

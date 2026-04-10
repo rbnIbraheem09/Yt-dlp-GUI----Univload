@@ -1,4 +1,4 @@
-const { Menu, app, shell } = require('electron')
+const { Menu, app, shell, BrowserWindow } = require('electron')
 const path = require('path')
 const os = require('os')
 const store = require('./store')
@@ -7,9 +7,9 @@ function buildMenu(mainWindow, isDev) {
   const template = [
     // ── App menu ────────────────────────────────────────────────────────────
     {
-      label: app.name,
+      label: 'UniFetch',
       submenu: [
-        { role: 'about' },
+        { label: 'About UniFetch', role: 'about' },
         { type: 'separator' },
         {
           label: 'Settings…',
@@ -19,11 +19,11 @@ function buildMenu(mainWindow, isDev) {
         { type: 'separator' },
         { role: 'services' },
         { type: 'separator' },
-        { role: 'hide' },
+        { label: 'Hide UniFetch', role: 'hide' },
         { role: 'hideOthers' },
         { role: 'unhide' },
         { type: 'separator' },
-        { role: 'quit' },
+        { label: 'Quit UniFetch', role: 'quit' },
       ],
     },
 
@@ -87,6 +87,14 @@ function buildMenu(mainWindow, isDev) {
     {
       label: 'Window',
       submenu: [
+        {
+          label: 'Close Window',
+          accelerator: 'CmdOrCtrl+W',
+          click: () => {
+            const win = BrowserWindow.getFocusedWindow()
+            if (win) win.close()
+          },
+        },
         { role: 'minimize' },
         { role: 'zoom' },
         { type: 'separator' },

@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import AppIcon from './AppIcon'
 
 export default function DependencyCheck({ missing, onRecheck }) {
   const [checking, setChecking] = useState(false)
@@ -24,12 +25,9 @@ export default function DependencyCheck({ missing, onRecheck }) {
       <div style={{ position: 'relative', width: '100%', maxWidth: 480 }}>
 
         <div style={{ textAlign: 'center', marginBottom: 32 }}>
-          <div style={{
-            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-            width: 52, height: 52, borderRadius: '50%',
-            background: 'rgba(245,158,11,0.1)', border: '0.5px solid rgba(245,158,11,0.2)',
-            fontSize: 22, marginBottom: 16,
-          }}>⚠</div>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
+            <AppIcon size={52} />
+          </div>
           <h1 style={{ fontSize: 22, fontWeight: 700, margin: '0 0 10px', color: 'rgba(255,255,255,0.9)' }}>
             Missing dependencies
           </h1>

@@ -3,6 +3,7 @@ import { useDownload, FORMAT_OPTIONS } from './hooks/useDownload'
 import HistoryOverlay  from './components/HistoryOverlay'
 import SettingsOverlay from './components/SettingsOverlay'
 import DependencyCheck from './components/DependencyCheck'
+import AppIcon         from './components/AppIcon'
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -342,8 +343,17 @@ export default function App() {
           gap: 18,
           position: 'relative',
           zIndex: 2,
+          WebkitAppRegion: 'no-drag',
         }}
       >
+
+        {/* App icon + wordmark */}
+        {!showThumb && (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+            <AppIcon size={48} />
+            <span style={{ fontSize: 15, fontWeight: 600, color: 'rgba(255,255,255,0.55)', letterSpacing: '-0.3px', fontFamily: '"Big Caslon", "Book Antiqua", "Palatino Linotype", serif' }}>UniFetch</span>
+          </div>
+        )}
 
         {/* Thumbnail */}
         {showThumb && (

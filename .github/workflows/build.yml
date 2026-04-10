@@ -1,0 +1,109 @@
+name: Build & Release UniFetch
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+
+  # ── Job 1: macOS ─────────────────────────────────────────────────────────────
+  build-mac:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build macOS DMGs
+        run: npm run build:mac
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false   # skip code signing, no cert in CI
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-artifacts
+          path: dist/UniFetch-*.dmg
+          if-no-files-found: error
+
+  # ── Job 2: Windows ───────────────────────────────────────────────────────────
+  build-win:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build Windows installer
+        run: npm run build:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: win-artifacts
+          path: dist/UniFetch-*-Setup.exe
+          if-no-files-found: error
+
+  # ── Job 3: Release ───────────────────────────────────────────────────────────
+  release:
+    runs-on: ubuntu-latest
+    needs: [build-mac, build-win]
+    permissions:
+      contents: write   # required to create a GitHub Release
+
+    steps:
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: mac-artifacts
+          path: release-files
+
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: win-artifacts
+          path: release-files
+
+      - name: List release files
+        run: ls -lh release-files/
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        with:
+          name: UniFetch ${{ github.ref_name }}
+          body: |
+            ## UniFetch ${{ github.ref_name }}
+
+            Download the right file for your platform:
+
+            | Platform | File |
+            |----------|------|
+            | macOS (Apple Silicon) | `UniFetch-*-arm64.dmg` |
+            | macOS (Intel)         | `UniFetch-*.dmg` (without arm64) |
+            | Windows               | `UniFetch-*-Setup.exe` |
+
+            > macOS: open the DMG, drag UniFetch to Applications, then right-click → Open the first time (unsigned build).
+          files: release-files/*
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import AppIcon from './AppIcon'
 
 const UNAVAILABLE = 'unavailable'
 const FALLBACK = { ytdlp: UNAVAILABLE, ffmpeg: UNAVAILABLE, appVersion: UNAVAILABLE, electronVersion: UNAVAILABLE, nodeVersion: UNAVAILABLE }
@@ -237,6 +238,13 @@ export default function SettingsOverlay({ onClose, outputDir, onOutputDirChange,
 
         {/* ── About ── */}
         <SectionTitle>About</SectionTitle>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: '0.5px solid rgba(255,255,255,0.06)' }}>
+          <AppIcon size={36} />
+          <div>
+            <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: 'rgba(255,255,255,0.85)', fontFamily: '"Big Caslon", "Book Antiqua", "Palatino Linotype", serif' }}>UniFetch</p>
+            <p style={{ margin: '2px 0 0', fontSize: 11, color: 'rgba(255,255,255,0.3)' }}>Download any video. No terminal needed.</p>
+          </div>
+        </div>
         <Row label="App version">   <VerBadge value={versions?.appVersion}      loading={versionsLoading} /></Row>
         <Row label="Electron">      <VerBadge value={versions?.electronVersion}  loading={versionsLoading} /></Row>
         <Row label="Node.js">       <VerBadge value={versions?.nodeVersion}      loading={versionsLoading} /></Row>

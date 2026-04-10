@@ -1,0 +1,47 @@
+appId: com.ibraheemfiraz.unifetch
+productName: UniFetch
+copyright: Copyright © 2026 Ibraheem Firaz
+
+directories:
+  output: dist
+
+files:
+  - src/main/**
+  - dist/renderer/**
+  - assets/**
+  - package.json
+
+mac:
+  category: public.app-category.utilities
+  icon: assets/icon.icns
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+  darkModeSupport: true
+  minimumSystemVersion: "12.0"
+
+dmg:
+  title: UniFetch
+  window:
+    width: 540
+    height: 380
+  contents:
+    - x: 130
+      y: 220
+    - x: 410
+      y: 220
+      type: link
+      path: /Applications
+
+win:
+  icon: assets/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+
+linux:
+  target: AppImage
