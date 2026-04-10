@@ -23,7 +23,6 @@ function createWindow() {
     },
   })
 
-  registerHandlers(win)
   applyMenu(win)
 
   if (!app.isPackaged) {
@@ -35,7 +34,9 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  registerHandlers()   // register once — never inside createWindow()
   createWindow()
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })

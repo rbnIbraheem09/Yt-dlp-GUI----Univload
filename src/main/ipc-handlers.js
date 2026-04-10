@@ -1,4 +1,4 @@
-const { ipcMain, dialog, shell, app } = require('electron')
+const { ipcMain, dialog, shell, app, BrowserWindow } = require('electron')
 const path = require('path')
 const fs   = require('fs')
 const os   = require('os')
@@ -11,6 +11,12 @@ let activeUpdateProc = null
 // Track the output file path and download metadata across the current download
 let currentMeta        = null   // { url, formatId, title }
 let currentDestination = null   // parsed from "[download] Destination: /path/file.ext"
+
+// Always sends to whichever window is currently open — safe across window reopen
+function send(channel, ...args) {
+  const win = BrowserWindow.getAllWindows()[0]
+  if (win) win.webContents.send(channel, ...args)
+}
 
 function saveToHistory(outputDir) {
   if (!currentMeta) return
@@ -28,7 +34,7 @@ function saveToHistory(outputDir) {
   store.set('downloadHistory', [entry, ...history].slice(0, 100))  // keep last 100
 }
 
-function registerHandlers(mainWindow) {
+function registerHandlers() {
 
   // ── Download ──────────────────────────────────────────────────────────────
 
@@ -46,11 +52,11 @@ function registerHandlers(mainWindow) {
     activeProcess = startDownload(
       { url, formatId, outputDir: resolvedDir },
       {
-        onProgress: (data) => mainWindow.webContents.send('download-progress', data),
-        onStatus:   (s)    => mainWindow.webContents.send('download-status', s),
+        onProgress: (data) => send('download-progress', data),
+        onStatus:   (s)    => send('download-status', s),
 
         onLog: (line) => {
-          mainWindow.webContents.send('download-log', line)
+          send('download-log', line)
           // Capture the output file path from yt-dlp's Destination line
           const m = line.match(/\[download\] Destination:\s*(.+)/)
           if (m) currentDestination = m[1].trim()
@@ -61,13 +67,13 @@ function registerHandlers(mainWindow) {
 
         onComplete: () => {
           saveToHistory(resolvedDir)
-          mainWindow.webContents.send('download-complete')
-          mainWindow.webContents.send('history-updated')
+          send('download-complete')
+          send('history-updated')
           activeProcess = null
           currentMeta   = null
         },
         onError: (err) => {
-          mainWindow.webContents.send('download-error', err)
+          send('download-error', err)
           activeProcess = null
           currentMeta   = null
         },
@@ -90,7 +96,8 @@ function registerHandlers(mainWindow) {
   )
 
   ipcMain.handle('pick-folder', async () => {
-    const result = await dialog.showOpenDialog(mainWindow, {
+    const win = BrowserWindow.getAllWindows()[0]
+    const result = await dialog.showOpenDialog(win, {
       properties: ['openDirectory', 'createDirectory'],
       title: 'Choose where to save downloads',
     })
@@ -138,9 +145,9 @@ function registerHandlers(mainWindow) {
     if (activeUpdateProc) return   // already running
 
     activeUpdateProc = runUpdate({
-      onLog:      (line) => mainWindow.webContents.send('update-log', line),
-      onComplete: ()     => { mainWindow.webContents.send('update-complete'); activeUpdateProc = null },
-      onError:    (err)  => { mainWindow.webContents.send('update-error', err); activeUpdateProc = null },
+      onLog:      (line) => send('update-log', line),
+      onComplete: ()     => { send('update-complete'); activeUpdateProc = null },
+      onError:    (err)  => { send('update-error', err); activeUpdateProc = null },
     })
   })
 
@@ -157,14 +164,11 @@ function registerHandlers(mainWindow) {
     try {
       const stat = fs.statSync(filePath)
       if (stat.isDirectory()) {
-        // outputPath was a directory (file destination wasn't captured) — open it
         shell.openPath(filePath)
       } else {
-        // It's a file — highlight it in a Finder window
         shell.showItemInFolder(filePath)
       }
     } catch {
-      // File no longer exists at stored path; open nearest existing ancestor
       const dir = path.dirname(filePath)
       shell.openPath(fs.existsSync(dir) ? dir : os.homedir())
     }
