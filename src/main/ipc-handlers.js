@@ -1,9 +1,44 @@
 const { ipcMain, dialog, shell, app, BrowserWindow } = require('electron')
+const { spawn, exec } = require('child_process')
 const path = require('path')
 const fs   = require('fs')
 const os   = require('os')
 const store = require('./store')
 const { startDownload, checkDependencies, fetchVideoInfo, getVersions, runUpdate } = require('./downloader')
+
+// ── Extended PATH (same as downloader.js so tools are found after install) ────
+const spawnEnv = {
+  ...process.env,
+  PATH: [
+    process.env.PATH,
+    '/usr/local/bin',
+    '/opt/homebrew/bin',
+    '/opt/homebrew/sbin',
+  ].filter(Boolean).join(':'),
+}
+
+// ── Installer helpers ─────────────────────────────────────────────────────────
+
+function checkCommand(cmd) {
+  return new Promise(resolve => exec(cmd, { env: spawnEnv }, err => resolve(!err)))
+}
+
+// Runs a command, streaming stdout/stderr lines to `onLine`, resolves on exit.
+function runInstallCommand(bin, args, onLine) {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(bin, args, { env: spawnEnv, shell: false })
+    const handle = (d) => String(d).split('\n').forEach(l => l.trim() && onLine(l.trim()))
+    proc.stdout.on('data', handle)
+    proc.stderr.on('data', handle)
+    proc.on('close', code => code === 0 ? resolve() : reject(new Error(`Exit ${code}`)))
+    proc.on('error', reject)
+  })
+}
+
+// PowerShell helper for Windows
+function runPowerShell(args, onLine) {
+  return runInstallCommand('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ...args], onLine)
+}
 
 let activeProcess    = null
 let activeUpdateProc = null
@@ -181,6 +216,114 @@ function registerHandlers() {
   ipcMain.handle('show-downloads-folder', () => {
     const dir = store.get('outputDir', path.join(os.homedir(), 'Downloads'))
     shell.openPath(dir)
+  })
+
+  // ── Onboarding ────────────────────────────────────────────────────────────
+
+  ipcMain.handle('check-onboarding', () => store.get('onboardingComplete', false))
+
+  ipcMain.handle('complete-onboarding', () => store.set('onboardingComplete', true))
+
+  // ── Auto-installer ────────────────────────────────────────────────────────
+  // Streams { tool, status, message } events back to the renderer.
+  // tool: 'homebrew' | 'yt-dlp' | 'ffmpeg'
+  // status: 'installing' | 'done' | 'error'
+
+  ipcMain.on('start-install', async () => {
+    const platform = process.platform
+
+    function statusEvent(tool, status, message = '') {
+      send('install-status', { tool, status, message })
+    }
+
+    try {
+      if (platform === 'darwin') {
+
+        // 1. Homebrew
+        const brewOk = await checkCommand('which brew')
+        if (!brewOk) {
+          statusEvent('homebrew', 'installing', 'Installing Homebrew… this may take a few minutes.')
+          try {
+            await runInstallCommand('/bin/bash', [
+              '-c',
+              'curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh | bash',
+            ], (line) => statusEvent('homebrew', 'installing', line))
+          } catch (e) {
+            statusEvent('homebrew', 'error', 'Homebrew installation failed. Install it from brew.sh then try again.')
+            return
+          }
+        }
+
+        // 2. yt-dlp
+        const ytdlpOk = await checkCommand('yt-dlp --version')
+        if (!ytdlpOk) {
+          statusEvent('yt-dlp', 'installing', 'Installing yt-dlp via Homebrew…')
+          try {
+            await runInstallCommand('brew', ['install', 'yt-dlp'],
+              (line) => statusEvent('yt-dlp', 'installing', line))
+            statusEvent('yt-dlp', 'done', '')
+          } catch (e) {
+            statusEvent('yt-dlp', 'error', 'Installation failed.')
+            return
+          }
+        } else {
+          statusEvent('yt-dlp', 'done', '')
+        }
+
+        // 3. ffmpeg
+        const ffmpegOk = await checkCommand('ffmpeg -version')
+        if (!ffmpegOk) {
+          statusEvent('ffmpeg', 'installing', 'Installing ffmpeg via Homebrew…')
+          try {
+            await runInstallCommand('brew', ['install', 'ffmpeg'],
+              (line) => statusEvent('ffmpeg', 'installing', line))
+            statusEvent('ffmpeg', 'done', '')
+          } catch (e) {
+            statusEvent('ffmpeg', 'error', 'Installation failed.')
+            return
+          }
+        } else {
+          statusEvent('ffmpeg', 'done', '')
+        }
+
+      } else if (platform === 'win32') {
+
+        // yt-dlp via winget
+        const ytdlpOk = await checkCommand('yt-dlp --version')
+        if (!ytdlpOk) {
+          statusEvent('yt-dlp', 'installing', 'Installing yt-dlp via winget…')
+          try {
+            await runPowerShell([
+              'winget install yt-dlp.yt-dlp --silent --accept-package-agreements --accept-source-agreements'
+            ], (line) => statusEvent('yt-dlp', 'installing', line))
+            statusEvent('yt-dlp', 'done', '')
+          } catch (e) {
+            statusEvent('yt-dlp', 'error', 'Installation failed.')
+          }
+        } else {
+          statusEvent('yt-dlp', 'done', '')
+        }
+
+        // ffmpeg via winget
+        const ffmpegOk = await checkCommand('ffmpeg -version')
+        if (!ffmpegOk) {
+          statusEvent('ffmpeg', 'installing', 'Installing ffmpeg via winget…')
+          try {
+            await runPowerShell([
+              'winget install Gyan.FFmpeg --silent --accept-package-agreements --accept-source-agreements'
+            ], (line) => statusEvent('ffmpeg', 'installing', line))
+            statusEvent('ffmpeg', 'done', '')
+          } catch (e) {
+            statusEvent('ffmpeg', 'error', 'Installation failed.')
+          }
+        } else {
+          statusEvent('ffmpeg', 'done', '')
+        }
+
+      }
+    } catch (e) {
+      send('install-status', { tool: 'yt-dlp', status: 'error', message: e.message })
+    }
   })
 }
 

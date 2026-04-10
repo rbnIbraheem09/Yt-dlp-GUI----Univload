@@ -49,4 +49,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // ── Menu events (Main → Renderer) ─────────────────────────────────────────
   onMenuOpenSettings: (cb) => ipcRenderer.on('menu-open-settings', () => cb()),
   onMenuDownloadNew:  (cb) => ipcRenderer.on('menu-download-new',  () => cb()),
+
+  // ── Onboarding ────────────────────────────────────────────────────────────
+  checkOnboarding:    ()   => ipcRenderer.invoke('check-onboarding'),
+  completeOnboarding: ()   => ipcRenderer.invoke('complete-onboarding'),
+  startInstall:       ()   => ipcRenderer.send('start-install'),
+  onInstallStatus:    (cb) => ipcRenderer.on('install-status', (_, d) => cb(d)),
 })

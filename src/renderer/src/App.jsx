@@ -4,6 +4,7 @@ import HistoryOverlay  from './components/HistoryOverlay'
 import SettingsOverlay from './components/SettingsOverlay'
 import DependencyCheck from './components/DependencyCheck'
 import AppIcon         from './components/AppIcon'
+import OnboardingFlow  from './components/OnboardingFlow'
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -121,6 +122,8 @@ function IconButton({ children, onClick, title }) {
 
 export default function App() {
   // ── Startup ────────────────────────────────────────────────────────────
+  const [onboarding,  setOnboarding]  = useState('checking') // 'checking' | 'needed' | 'done'
+  const [onboardDeps, setOnboardDeps] = useState({ ytdlp: false, ffmpeg: false })
   const [depsState,   setDepsState]   = useState('checking')
   const [missingDeps, setMissingDeps] = useState([])
   const [outputDir,   setOutputDir]   = useState('')
@@ -157,16 +160,27 @@ export default function App() {
   const rafRef   = useRef(null)
   const spring   = useRef({ vx:0, vy:0, tx:0, ty:0, mx:0, my:0 })
 
-  // ── Startup: check deps + load prefs ──────────────────────────────────
+  // ── Startup: check onboarding flag + deps + prefs ────────────────────
   useEffect(() => {
     async function init() {
-      const [deps, dir, fmt] = await Promise.all([
+      const [complete, deps, dir, fmt] = await Promise.all([
+        window.electronAPI.checkOnboarding(),
         window.electronAPI.checkDependencies(),
         window.electronAPI.getOutputDir(),
         window.electronAPI.getDefaultFormat(),
       ])
       setOutputDir(dir)
       setSelFormat(fmt)
+
+      if (!complete) {
+        // Show onboarding — pass dep state so it can skip install screen if not needed
+        setOnboardDeps(deps)
+        setOnboarding('needed')
+        return
+      }
+
+      // Onboarding already done — proceed to normal dep check
+      setOnboarding('done')
       const missing = []
       if (!deps.ytdlp)  missing.push('yt-dlp')
       if (!deps.ffmpeg) missing.push('ffmpeg')
@@ -290,6 +304,33 @@ export default function App() {
     if (!deps.ffmpeg) missing.push('ffmpeg')
     if (missing.length === 0) setDepsState('ok')
     else setMissingDeps(missing)
+  }
+
+  // ── Onboarding gate ────────────────────────────────────────────────────
+  if (onboarding === 'checking') {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', background: '#0a0a0a' }}>
+        <p style={{ color: 'rgba(255,255,255,0.2)', fontSize: 13 }}>Loading…</p>
+      </div>
+    )
+  }
+
+  if (onboarding === 'needed') {
+    return (
+      <OnboardingFlow
+        deps={onboardDeps}
+        onComplete={async () => {
+          // Re-check deps fresh after install, then enter the app
+          const deps = await window.electronAPI.checkDependencies()
+          setOnboarding('done')
+          const missing = []
+          if (!deps.ytdlp)  missing.push('yt-dlp')
+          if (!deps.ffmpeg) missing.push('ffmpeg')
+          if (missing.length > 0) { setMissingDeps(missing); setDepsState('missing') }
+          else setDepsState('ok')
+        }}
+      />
+    )
   }
 
   // ── Dep gate ───────────────────────────────────────────────────────────
