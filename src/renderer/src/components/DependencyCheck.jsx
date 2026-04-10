@@ -1,21 +1,8 @@
 import React, { useState } from 'react'
 
-const YTDLP_RELEASES_URL = 'https://github.com/yt-dlp/yt-dlp/releases/tag/2026.03.17'
-
-function CodeBlock({ children }) {
-  return (
-    <code
-      className="log-box font-mono block select-all"
-      style={{ fontSize: 13, color: 'rgba(255,255,255,0.6)', display: 'block' }}
-    >
-      {children}
-    </code>
-  )
-}
-
 export default function DependencyCheck({ missing, onRecheck }) {
   const [checking, setChecking] = useState(false)
-  const needsYtdlp = missing.includes('yt-dlp')
+  const needsYtdlp  = missing.includes('yt-dlp')
   const needsFfmpeg = missing.includes('ffmpeg')
 
   async function handleRecheck() {
@@ -24,93 +11,88 @@ export default function DependencyCheck({ missing, onRecheck }) {
     setChecking(false)
   }
 
-  function openExternal(url) {
-    window.electronAPI.openExternal(url)
-  }
-
   return (
-    <div className="min-h-screen text-white flex flex-col items-center justify-center p-10" style={{ position: 'relative', zIndex: 1 }}>
-      <div className="w-full max-w-lg space-y-6">
+    <div style={{
+      minHeight: '100vh', background: '#0a0a0a', color: 'white',
+      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+      padding: 40, position: 'relative', overflow: 'hidden',
+    }}>
+      {/* Orbs */}
+      <div style={{ position: 'absolute', width: 400, height: 400, borderRadius: '50%', background: 'rgba(70,20,160,0.2)', filter: 'blur(80px)', top: -80, left: -60, pointerEvents: 'none' }} />
+      <div style={{ position: 'absolute', width: 300, height: 300, borderRadius: '50%', background: 'rgba(160,20,60,0.12)', filter: 'blur(80px)', bottom: -60, right: -40, pointerEvents: 'none' }} />
 
-        {/* Icon + heading */}
-        <div className="text-center space-y-3">
-          <div
-            className="inline-flex items-center justify-center rounded-2xl"
-            style={{
-              width: 56,
-              height: 56,
-              background: 'rgba(245,158,11,0.1)',
-              border: '0.5px solid rgba(245,158,11,0.2)',
-              fontSize: 22,
-            }}
-          >
-            ⚠
-          </div>
-          <h1 style={{ fontSize: 20, fontWeight: 600, color: 'rgba(255,255,255,0.9)' }}>Missing dependencies</h1>
-          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)', lineHeight: 1.6 }}>
+      <div style={{ position: 'relative', width: '100%', maxWidth: 480 }}>
+
+        <div style={{ textAlign: 'center', marginBottom: 32 }}>
+          <div style={{
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            width: 52, height: 52, borderRadius: '50%',
+            background: 'rgba(245,158,11,0.1)', border: '0.5px solid rgba(245,158,11,0.2)',
+            fontSize: 22, marginBottom: 16,
+          }}>⚠</div>
+          <h1 style={{ fontSize: 22, fontWeight: 700, margin: '0 0 10px', color: 'rgba(255,255,255,0.9)' }}>
+            Missing dependencies
+          </h1>
+          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)', lineHeight: 1.6, margin: 0 }}>
             {missing.length === 2
-              ? 'yt-dlp and ffmpeg are both required but not found on your system.'
-              : `${missing[0]} is required but was not found on your system.`}
-            {' '}Install them below and click Check Again.
+              ? 'yt-dlp and ffmpeg are both required but not found.'
+              : `${missing[0]} is required but was not found.`}{' '}
+            Install below, then click Check Again.
           </p>
         </div>
 
-        {/* yt-dlp install instructions */}
         {needsYtdlp && (
-          <div className="glass p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'rgba(220,50,50,0.8)', display: 'inline-block', flexShrink: 0 }} />
-                <span style={{ fontSize: 13, fontWeight: 500, color: 'rgba(255,255,255,0.8)' }}>yt-dlp — not found</span>
-              </div>
+          <div style={{ background: 'rgba(18,18,22,0.92)', border: '0.5px solid rgba(255,255,255,0.1)', borderRadius: 16, padding: 18, marginBottom: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+              <span style={{ fontSize: 13, fontWeight: 500 }}>yt-dlp — not found</span>
               <button
-                onClick={() => openExternal(YTDLP_RELEASES_URL)}
-                style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', transition: 'color 150ms' }}
+                onClick={() => window.electronAPI.openExternal('https://github.com/yt-dlp/yt-dlp/releases')}
+                style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', cursor: 'pointer' }}
               >
-                View releases ↗
+                Releases ↗
               </button>
             </div>
-            <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)' }}>Install via Homebrew (recommended):</p>
-            <CodeBlock>brew install yt-dlp</CodeBlock>
+            <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', margin: '0 0 8px' }}>Install via Homebrew:</p>
+            <code style={{ display: 'block', background: 'rgba(0,0,0,0.3)', borderRadius: 8, padding: '8px 12px', fontSize: 12, fontFamily: 'monospace', color: 'rgba(255,255,255,0.6)', userSelect: 'all' }}>
+              brew install yt-dlp
+            </code>
           </div>
         )}
 
-        {/* ffmpeg install instructions */}
         {needsFfmpeg && (
-          <div className="glass p-5 space-y-3">
-            <div className="flex items-center gap-2">
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'rgba(220,50,50,0.8)', display: 'inline-block', flexShrink: 0 }} />
-              <span style={{ fontSize: 13, fontWeight: 500, color: 'rgba(255,255,255,0.8)' }}>ffmpeg — not found</span>
-            </div>
-            <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)' }}>
-              ffmpeg is used to merge video and audio streams. Install via Homebrew:
-            </p>
-            <CodeBlock>brew install ffmpeg</CodeBlock>
+          <div style={{ background: 'rgba(18,18,22,0.92)', border: '0.5px solid rgba(255,255,255,0.1)', borderRadius: 16, padding: 18, marginBottom: 12 }}>
+            <p style={{ fontSize: 13, fontWeight: 500, margin: '0 0 10px' }}>ffmpeg — not found</p>
+            <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', margin: '0 0 8px' }}>Install via Homebrew:</p>
+            <code style={{ display: 'block', background: 'rgba(0,0,0,0.3)', borderRadius: 8, padding: '8px 12px', fontSize: 12, fontFamily: 'monospace', color: 'rgba(255,255,255,0.6)', userSelect: 'all' }}>
+              brew install ffmpeg
+            </code>
           </div>
         )}
 
-        {/* Don't have Homebrew? */}
-        <p className="text-center" style={{ fontSize: 11, color: 'rgba(255,255,255,0.2)' }}>
+        <p style={{ textAlign: 'center', fontSize: 11, color: 'rgba(255,255,255,0.2)', marginBottom: 20 }}>
           Don't have Homebrew?{' '}
           <button
-            onClick={() => openExternal('https://brew.sh')}
-            style={{ color: 'rgba(255,255,255,0.35)', textDecoration: 'underline', transition: 'color 150ms' }}
+            onClick={() => window.electronAPI.openExternal('https://brew.sh')}
+            style={{ color: 'rgba(255,255,255,0.35)', textDecoration: 'underline', cursor: 'pointer', fontSize: 11 }}
           >
             brew.sh
           </button>
-          {' '}— it's the standard macOS package manager, takes 2 minutes to install.
+          {' '}— takes 2 minutes to install.
         </p>
 
-        {/* Check again button */}
         <button
           onClick={handleRecheck}
           disabled={checking}
-          className="btn-download w-full py-3 text-white font-semibold rounded-xl"
-          style={{ fontSize: 14, opacity: checking ? 0.5 : 1, cursor: checking ? 'not-allowed' : 'pointer' }}
+          style={{
+            width: '100%', padding: '12px 0', borderRadius: 14, fontSize: 14, fontWeight: 600,
+            background: checking ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.1)',
+            border: '0.5px solid rgba(255,255,255,0.15)',
+            color: 'rgba(255,255,255,0.85)', cursor: checking ? 'not-allowed' : 'pointer',
+            transition: 'background 150ms',
+          }}
         >
           {checking ? 'Checking…' : 'Check Again'}
         </button>
-
       </div>
     </div>
   )

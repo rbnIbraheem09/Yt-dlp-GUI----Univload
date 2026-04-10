@@ -1,47 +1,162 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { useDownload, FORMAT_OPTIONS } from './hooks/useDownload'
-import ProgressCard from './components/ProgressCard'
-import VideoPreviewCard from './components/VideoPreviewCard'
+import HistoryOverlay  from './components/HistoryOverlay'
+import SettingsOverlay from './components/SettingsOverlay'
 import DependencyCheck from './components/DependencyCheck'
-import SettingsPanel from './components/SettingsPanel'
-import HistoryList from './components/HistoryList'
 
-function displayPath(fullPath) {
-  if (!fullPath) return ''
-  const parts = fullPath.split('/')
-  return parts[1] === 'Users' && parts.length > 3
-    ? '~/' + parts.slice(3).join('/')
-    : fullPath
+// ── helpers ──────────────────────────────────────────────────────────────────
+
+function displayPath(p) {
+  if (!p) return ''
+  const parts = p.split('/')
+  return parts[1] === 'Users' && parts.length > 3 ? '~/' + parts.slice(3).join('/') : p
 }
 
+function formatDuration(sec) {
+  if (!sec) return null
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  const s = Math.floor(sec % 60)
+  return h > 0
+    ? `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`
+    : `${m}:${String(s).padStart(2,'0')}`
+}
+
+const FMT_LABELS = {
+  'mp4-best': '🎬 Best · MP4',
+  '1080p':    '🎬 1080p · MP4',
+  '720p':     '🎬 720p · MP4',
+  '480p':     '🎬 480p · MP4',
+  'm4a':      '🎵 M4A · Audio',
+  'mp3':      '🎵 MP3 · Audio',
+}
+
+// ── FormatDropdown ────────────────────────────────────────────────────────────
+
+// Renders position: absolute above its container (which must have position: relative).
+// The blob's overflow: hidden is NOT an issue here because the action-bar wrapper
+// that holds this dropdown also has position: relative and is inside the blob —
+// but the dropdown's z-index keeps it visually above everything.
+// Toggle: button click stops propagation so the document handler never fires on
+// the same click that opened the menu.
+function FormatDropdown({ current, onChange, onClose }) {
+  const ref = useRef(null)
+
+  useEffect(() => {
+    function handler(e) {
+      if (ref.current && !ref.current.contains(e.target)) onClose()
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [onClose])
+
+  return (
+    <div
+      ref={ref}
+      className="animate-dropdown-in"
+      style={{
+        position: 'absolute',
+        bottom: 'calc(100% + 8px)',
+        left: 0,
+        width: 220,
+        background: 'rgba(22,22,28,0.98)',
+        border: '0.5px solid rgba(255,255,255,0.12)',
+        borderRadius: 14,
+        padding: 8,
+        boxShadow: '0 16px 40px rgba(0,0,0,0.7)',
+        backdropFilter: 'blur(20px)',
+        WebkitBackdropFilter: 'blur(20px)',
+        zIndex: 200,
+      }}
+    >
+      {FORMAT_OPTIONS.map(fmt => (
+        <button
+          key={fmt.id}
+          onClick={() => { onChange(fmt.id); onClose() }}
+          style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            width: '100%', padding: '8px 10px', borderRadius: 8,
+            background: current === fmt.id ? 'rgba(255,255,255,0.07)' : 'transparent',
+            transition: 'background 120ms',
+            cursor: 'pointer',
+          }}
+        >
+          <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.8)' }}>{fmt.label}</span>
+          {current === fmt.id && <span style={{ fontSize: 13, color: 'rgba(100,200,120,0.85)' }}>✓</span>}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+// ── IconButton (History / Settings) ──────────────────────────────────────────
+
+function IconButton({ children, onClick, title }) {
+  const [hov, setHov] = useState(false)
+  return (
+    <button
+      onClick={onClick}
+      title={title}
+      onMouseEnter={() => setHov(true)}
+      onMouseLeave={() => setHov(false)}
+      style={{
+        width: 32, height: 32, borderRadius: '50%',
+        background: 'rgba(255,255,255,0.06)',
+        border: '0.5px solid rgba(255,255,255,0.1)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        fontSize: 15, color: 'rgba(255,255,255,0.5)',
+        cursor: 'pointer',
+        transform: hov ? 'scale(1.1)' : 'scale(1)',
+        transition: 'transform 300ms cubic-bezier(0.34,1.56,0.64,1), background 150ms',
+        flexShrink: 0,
+      }}
+    >
+      {children}
+    </button>
+  )
+}
+
+// ── Main App ──────────────────────────────────────────────────────────────────
+
 export default function App() {
-
-  // ── Dependency check ────────────────────────────────────────────────────
-  const [depsState, setDepsState]     = useState('checking')
+  // ── Startup ────────────────────────────────────────────────────────────
+  const [depsState,   setDepsState]   = useState('checking')
   const [missingDeps, setMissingDeps] = useState([])
+  const [outputDir,   setOutputDir]   = useState('')
+  const [selFormat,   setSelFormat]   = useState('mp4-best')
 
-  // ── Folder + format prefs ───────────────────────────────────────────────
-  const [outputDir,      setOutputDir]      = useState('')
-  const [selectedFormat, setSelectedFormat] = useState('mp4-best')
-
-  // ── URL + video info preview ────────────────────────────────────────────
-  const [url,              setUrl]              = useState('')
-  const [videoInfo,        setVideoInfo]        = useState(null)
-  const [videoInfoLoading, setVideoInfoLoading] = useState(false)
-  const [videoInfoError,   setVideoInfoError]   = useState(false)
+  // ── URL / metadata ─────────────────────────────────────────────────────
+  const [url,         setUrl]         = useState('')
+  const [mode,        setMode]        = useState('video')   // 'video' | 'playlist'
+  const [videoInfo,   setVideoInfo]   = useState(null)
+  const [infoLoading, setInfoLoading] = useState(false)
+  const [infoKey,     setInfoKey]     = useState(0)         // bumped to re-trigger thumbnail spring
   const fetchIdRef   = useRef(0)
   const infoTimerRef = useRef(null)
-  const inputRef     = useRef(null)   // for URL valid pulse animation
+  const inputRef     = useRef(null)
 
-  // ── Navigation ──────────────────────────────────────────────────────────
-  const [view,         setView]         = useState('download') // 'download' | 'history'
-  const [showSettings, setShowSettings] = useState(false)
-
-  // ── Download ────────────────────────────────────────────────────────────
+  // ── Download ───────────────────────────────────────────────────────────
   const download = useDownload()
-  const isActive = download.status !== 'idle'
+  const isActive  = download.status !== 'idle'
+  const isRunning = download.status === 'downloading' || download.status === 'processing'
 
-  // ── Startup ─────────────────────────────────────────────────────────────
+  // ── UI state ───────────────────────────────────────────────────────────
+  const [showHistory,  setShowHistory]  = useState(false)
+  const [showSettings, setShowSettings] = useState(false)
+  const [showFmtDrop,  setShowFmtDrop]  = useState(false)
+  const fmtOpenedAt = useRef(0)
+
+  function openFmtDrop() {
+    fmtOpenedAt.current = Date.now()
+    setShowFmtDrop(true)
+  }
+
+  // ── Spring physics refs ────────────────────────────────────────────────
+  const sceneRef = useRef(null)
+  const rafRef   = useRef(null)
+  const spring   = useRef({ vx:0, vy:0, tx:0, ty:0, mx:0, my:0 })
+
+  // ── Startup: check deps + load prefs ──────────────────────────────────
   useEffect(() => {
     async function init() {
       const [deps, dir, fmt] = await Promise.all([
@@ -49,38 +164,124 @@ export default function App() {
         window.electronAPI.getOutputDir(),
         window.electronAPI.getDefaultFormat(),
       ])
-
       setOutputDir(dir)
-      setSelectedFormat(fmt)
-
+      setSelFormat(fmt)
       const missing = []
       if (!deps.ytdlp)  missing.push('yt-dlp')
       if (!deps.ffmpeg) missing.push('ffmpeg')
-
-      if (missing.length > 0) {
-        setMissingDeps(missing)
-        setDepsState('missing')
-      } else {
-        setDepsState('ok')
-      }
+      if (missing.length > 0) { setMissingDeps(missing); setDepsState('missing') }
+      else setDepsState('ok')
     }
     init()
   }, [])
 
-  // ── Listen for menu events from Electron ────────────────────────────────
+  // ── Menu events ────────────────────────────────────────────────────────
   useEffect(() => {
     window.electronAPI.onMenuOpenSettings(() => setShowSettings(true))
-    window.electronAPI.onMenuDownloadNew(() => {
-      setView('download')
-      handleReset()
-    })
+    window.electronAPI.onMenuDownloadNew  (() => { setUrl(''); setVideoInfo(null); download.reset() })
     return () => {
       window.electronAPI.removeListeners('menu-open-settings')
       window.electronAPI.removeListeners('menu-download-new')
     }
   }, [])
 
-  // ── Dep recheck ─────────────────────────────────────────────────────────
+  // ── Spring physics ─────────────────────────────────────────────────────
+  useEffect(() => {
+    const scene = sceneRef.current
+    if (!scene) return
+
+    const STIFFNESS = 0.06, DAMPING = 0.75
+    const s = spring.current
+
+    function onMove(e) {
+      const r = scene.getBoundingClientRect()
+      const cx = r.left + r.width  / 2
+      const cy = r.top  + r.height / 2
+      const dx = e.clientX - cx
+      const dy = e.clientY - cy
+      const dist = Math.sqrt(dx * dx + dy * dy)
+      const maxDist = 320
+      if (dist < maxDist) {
+        const factor = Math.max(0, 1 - dist / maxDist) * 0.018
+        s.mx = dx * factor
+        s.my = dy * factor
+      } else {
+        s.mx = 0; s.my = 0
+      }
+    }
+
+    function loop() {
+      const fx = (s.mx - s.tx) * STIFFNESS
+      const fy = (s.my - s.ty) * STIFFNESS
+      s.vx = (s.vx + fx) * DAMPING
+      s.vy = (s.vy + fy) * DAMPING
+      s.tx += s.vx
+      s.ty += s.vy
+      scene.style.transform = `translate(${s.tx.toFixed(2)}px, ${s.ty.toFixed(2)}px)`
+      rafRef.current = requestAnimationFrame(loop)
+    }
+
+    document.addEventListener('mousemove', onMove)
+    rafRef.current = requestAnimationFrame(loop)
+    return () => {
+      document.removeEventListener('mousemove', onMove)
+      cancelAnimationFrame(rafRef.current)
+    }
+  }, [depsState])
+
+  // ── Video info fetch (debounced) ───────────────────────────────────────
+  function handleUrlChange(e) {
+    const val = e.target.value
+    setUrl(val)
+    clearTimeout(infoTimerRef.current)
+    setVideoInfo(null)
+    setInfoLoading(false)
+
+    const trimmed = val.trim()
+    if (!trimmed.startsWith('http')) return
+
+    setInfoLoading(true)
+    const id = ++fetchIdRef.current
+
+    infoTimerRef.current = setTimeout(async () => {
+      try {
+        const info = await window.electronAPI.fetchVideoInfo(trimmed)
+        if (fetchIdRef.current !== id) return
+        setVideoInfo(info)
+        setInfoKey(k => k + 1)
+        setInfoLoading(false)
+      } catch {
+        if (fetchIdRef.current !== id) return
+        setInfoLoading(false)
+      }
+    }, 700)
+  }
+
+  // ── Folder picker ──────────────────────────────────────────────────────
+  async function handlePickFolder() {
+    const chosen = await window.electronAPI.pickFolder()
+    if (chosen) setOutputDir(chosen)
+  }
+
+  // ── Download / Cancel ──────────────────────────────────────────────────
+  function handleDownload() {
+    const trimmed = url.trim()
+    if (!trimmed || isRunning) return
+    download.startDownload(trimmed, selFormat, outputDir, videoInfo?.title)
+  }
+
+  function handleCancel() {
+    download.cancelDownload()
+  }
+
+  // ── Progress bar width ─────────────────────────────────────────────────
+  let barWidth = 0
+  if (download.status === 'downloading') barWidth = download.percent ?? 0
+  if (download.status === 'processing')  barWidth = 100
+  if (download.status === 'complete')    barWidth = 100
+  if (download.status === 'error')       barWidth = 0
+
+  // ── Dep recheck ────────────────────────────────────────────────────────
   async function handleRecheck() {
     const deps = await window.electronAPI.checkDependencies()
     const missing = []
@@ -90,81 +291,11 @@ export default function App() {
     else setMissingDeps(missing)
   }
 
-  // ── URL change + debounced video info fetch ─────────────────────────────
-  // Triggers a green border pulse (CSS animation) when a valid URL is typed.
-  // Uses the force-reflow trick so replaying the animation on each new URL works.
-  function triggerValidPulse() {
-    const el = inputRef.current
-    if (!el) return
-    el.classList.remove('url-input-pulsing')
-    void el.offsetWidth // force reflow to restart animation
-    el.classList.add('url-input-pulsing')
-    setTimeout(() => el.classList.remove('url-input-pulsing'), 350)
-  }
-
-  function handleUrlChange(e) {
-    const val = e.target.value
-    setUrl(val)
-    clearTimeout(infoTimerRef.current)
-    setVideoInfo(null)
-    setVideoInfoError(false)
-    setVideoInfoLoading(false)
-
-    const trimmed = val.trim()
-    if (!trimmed.startsWith('http')) return
-
-    triggerValidPulse()
-    setVideoInfoLoading(true)
-    const thisFetchId = ++fetchIdRef.current
-
-    infoTimerRef.current = setTimeout(async () => {
-      try {
-        const info = await window.electronAPI.fetchVideoInfo(trimmed)
-        if (fetchIdRef.current !== thisFetchId) return
-        setVideoInfo(info)
-        setVideoInfoLoading(false)
-      } catch {
-        if (fetchIdRef.current !== thisFetchId) return
-        setVideoInfoError(true)
-        setVideoInfoLoading(false)
-      }
-    }, 700)
-  }
-
-  // ── Folder picker ────────────────────────────────────────────────────────
-  async function handlePickFolder() {
-    const chosen = await window.electronAPI.pickFolder()
-    if (chosen) setOutputDir(chosen)
-  }
-
-  // ── Download ─────────────────────────────────────────────────────────────
-  function handleDownload() {
-    const trimmed = url.trim()
-    if (!trimmed) return
-    download.startDownload(trimmed, selectedFormat, outputDir, videoInfo?.title)
-  }
-
-  function handleReset() {
-    download.reset()
-    setUrl('')
-    setVideoInfo(null)
-    setVideoInfoError(false)
-  }
-
-  function handleKeyDown(e) {
-    if (e.key === 'Enter') handleDownload()
-  }
-
-  // ── Settings format change (syncs back to main UI) ───────────────────────
-  function handleDefaultFormatChange(fmt) {
-    setSelectedFormat(fmt)
-  }
-
-  // ── Gates ────────────────────────────────────────────────────────────────
+  // ── Dep gate ───────────────────────────────────────────────────────────
   if (depsState === 'checking') {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: 14 }}>Checking dependencies…</p>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', background: '#0a0a0a' }}>
+        <p style={{ color: 'rgba(255,255,255,0.2)', fontSize: 13 }}>Checking dependencies…</p>
       </div>
     )
   }
@@ -173,229 +304,344 @@ export default function App() {
     return <DependencyCheck missing={missingDeps} onRecheck={handleRecheck} />
   }
 
-  // ── Main UI ───────────────────────────────────────────────────────────────
+  // ── Thumbnail display ─────────────────────────────────────────────────
+  const showThumb = videoInfo || infoLoading
+  const duration  = videoInfo ? formatDuration(videoInfo.duration) : null
+
   return (
-    <div className="min-h-screen text-white flex flex-col" style={{ position: 'relative', zIndex: 1 }}>
+    <div style={{
+      position: 'relative',
+      width: '100%', height: '100%',
+      background: '#0a0a0a',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'hidden',
+    }}>
 
-      {/* macOS drag region */}
-      <div className="h-8 flex-shrink-0" style={{ WebkitAppRegion: 'drag' }} />
+      {/* macOS titlebar drag region */}
+      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 28, WebkitAppRegion: 'drag', zIndex: 1 }} />
 
-      {/* Header — stagger-0 so it fades in first */}
-      <header className="px-8 pb-4 pt-0 flex items-center justify-between flex-shrink-0 stagger-0">
-        <div className="flex items-center gap-3">
+      {/* ── Ambient orbs ─────────────────────────────────────────────── */}
+      <div style={{ position: 'absolute', width: 400, height: 400, borderRadius: '50%', background: 'rgba(70,20,160,0.25)', filter: 'blur(80px)', top: -80, left: -60, pointerEvents: 'none' }} />
+      <div style={{ position: 'absolute', width: 300, height: 300, borderRadius: '50%', background: 'rgba(160,20,60,0.15)', filter: 'blur(80px)', bottom: -60, right: -40, pointerEvents: 'none' }} />
+
+      {/* ── Top-right icon buttons ────────────────────────────────────── */}
+      <div style={{ position: 'absolute', top: 18, right: 18, display: 'flex', gap: 8, zIndex: 10, WebkitAppRegion: 'no-drag' }}>
+        <IconButton onClick={() => setShowHistory(true)}  title="History">⏱</IconButton>
+        <IconButton onClick={() => setShowSettings(true)} title="Settings">⚙</IconButton>
+      </div>
+
+      {/* ── Scene — spring physics wrapper ────────────────────────────── */}
+      <div
+        ref={sceneRef}
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 18,
+          position: 'relative',
+          zIndex: 2,
+        }}
+      >
+
+        {/* Thumbnail */}
+        {showThumb && (
           <div
-            className="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm select-none"
-            style={{ background: 'linear-gradient(135deg, rgba(220,50,50,0.9), rgba(180,30,30,0.9))', color: 'white' }}
+            key={infoKey}
+            className="animate-spring-in"
+            style={{
+              width: 200, height: 116,
+              borderRadius: 14, overflow: 'hidden',
+              background: 'linear-gradient(135deg, #1a0a3a, #2a0a1a)',
+              border: '0.5px solid rgba(255,255,255,0.08)',
+              boxShadow: '0 8px 32px rgba(0,0,0,0.6)',
+              position: 'relative',
+            }}
           >
-            ▼
-          </div>
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight" style={{ color: 'rgba(255,255,255,0.9)' }}>yt-dlp GUI</h1>
-            <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)' }}>Download anything. No terminal needed.</p>
-          </div>
-        </div>
-
-        {/* Right side: sliding-pill tabs + settings gear */}
-        <div className="flex items-center gap-4" style={{ WebkitAppRegion: 'no-drag' }}>
-
-          {/* Sliding-pill tab switcher */}
-          <div
-            className="relative flex p-1 gap-1 rounded-xl"
-            style={{ background: 'rgba(255,255,255,0.06)', border: '0.5px solid rgba(255,255,255,0.1)' }}
-          >
-            {/* The animated pill background — slides between tab positions */}
-            <div
-              aria-hidden
-              style={{
-                position: 'absolute',
-                top: 4,
-                bottom: 4,
-                left: 4,
-                width: 'calc(50% - 6px)',
-                background: 'rgba(255,255,255,0.12)',
-                borderRadius: 8,
-                transform: view === 'history' ? 'translateX(calc(100% + 4px))' : 'translateX(0)',
-                transition: 'transform 250ms cubic-bezier(0.34, 1.2, 0.64, 1)',
-                pointerEvents: 'none',
-              }}
-            />
-            <button
-              onClick={() => setView('download')}
-              className="relative px-4 py-1.5 rounded-lg text-xs font-medium flex-1 transition"
-              style={{ color: view === 'download' ? 'white' : 'rgba(255,255,255,0.4)', zIndex: 1 }}
-            >
-              Download
-            </button>
-            <button
-              onClick={() => setView('history')}
-              className="relative px-4 py-1.5 rounded-lg text-xs font-medium flex-1 transition"
-              style={{ color: view === 'history' ? 'white' : 'rgba(255,255,255,0.4)', zIndex: 1 }}
-            >
-              History
-            </button>
-          </div>
-
-          {/* Settings gear */}
-          <button
-            onClick={() => setShowSettings(true)}
-            className="w-8 h-8 flex items-center justify-center rounded-lg transition text-base"
-            style={{ color: 'rgba(255,255,255,0.4)' }}
-            title="Settings (⌘,)"
-          >
-            ⚙
-          </button>
-        </div>
-      </header>
-
-      {/* Main content */}
-      <main className="flex-1 px-8 pb-6 overflow-y-auto">
-
-        {/* ── Download view ──────────────────────────────────────────────── */}
-        {view === 'download' && (
-          <div className="space-y-4 animate-view-in">
-
-            {/* URL Input — stagger-1 */}
-            <div className="glass p-6 stagger-1">
-              <span className="section-label">Paste a URL</span>
-              <div className="flex gap-3">
-                <input
-                  ref={inputRef}
-                  type="text"
-                  value={url}
-                  onChange={handleUrlChange}
-                  onKeyDown={handleKeyDown}
-                  disabled={isActive}
-                  placeholder="https://youtube.com/watch?v=…"
-                  className="url-input"
-                  style={{
-                    flex: 1,
-                    background: 'rgba(255,255,255,0.05)',
-                    border: '0.5px solid rgba(255,255,255,0.12)',
-                    borderRadius: 10,
-                    padding: '12px 16px',
-                    fontSize: 14,
-                    color: 'white',
-                    opacity: isActive ? 0.4 : 1,
-                    cursor: isActive ? 'not-allowed' : 'text',
-                  }}
-                />
-                {/* Button fades + shrinks out when a download starts (CSS transition) */}
-                <button
-                  onClick={handleDownload}
-                  disabled={isActive || !url.trim()}
-                  className={`btn-download px-6 py-3 text-white text-sm font-medium rounded-xl${isActive ? ' btn-download-exit' : ''}`}
-                  style={{ opacity: (!url.trim() && !isActive) ? 0.4 : undefined, cursor: (!url.trim() && !isActive) ? 'not-allowed' : undefined }}
-                >
-                  Download
-                </button>
-              </div>
-            </div>
-
-            {/* Video preview — spring entrance when it appears */}
-            {(videoInfoLoading || videoInfo || videoInfoError) && !isActive && (
-              <VideoPreviewCard
-                info={videoInfo}
-                loading={videoInfoLoading}
-                error={videoInfoError}
+            {infoLoading && <div className="shimmer-track" style={{ position: 'absolute', inset: 0 }} />}
+            {videoInfo?.thumbnail && !infoLoading && (
+              <img
+                src={videoInfo.thumbnail}
+                alt=""
+                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
               />
             )}
-
-            {/* Format selector — stagger-2 */}
-            <div className="glass p-6 stagger-2">
-              <span className="section-label">Format</span>
-              <div className="grid grid-cols-3 gap-2">
-                {FORMAT_OPTIONS.map(fmt => (
-                  <button
-                    key={fmt.id}
-                    onClick={() => setSelectedFormat(fmt.id)}
-                    disabled={isActive}
-                    className={`fmt-btn px-4 py-3 ${selectedFormat === fmt.id ? 'fmt-btn-selected' : 'fmt-btn-unselected'}`}
-                    style={{ opacity: isActive ? 0.4 : 1, cursor: isActive ? 'not-allowed' : 'pointer' }}
-                  >
-                    <div className="font-medium text-sm">{fmt.label}</div>
-                    <div className="text-xs mt-0.5" style={{ color: selectedFormat === fmt.id ? 'rgba(220,150,150,0.9)' : 'rgba(255,255,255,0.3)' }}>
-                      {fmt.sub}
-                    </div>
-                  </button>
-                ))}
-              </div>
-
-              {/* Output folder */}
-              <div
-                className="mt-5 pt-4 flex items-center justify-between gap-4"
-                style={{ borderTop: '0.5px solid rgba(255,255,255,0.08)' }}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.25)', flexShrink: 0 }}>Saving to:</span>
-                  <span
-                    className="font-mono truncate"
-                    style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}
-                    title={outputDir}
-                  >
-                    {displayPath(outputDir)}
-                  </span>
-                </div>
-                <button
-                  onClick={handlePickFolder}
-                  disabled={isActive}
-                  className="transition flex-shrink-0"
-                  style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', opacity: isActive ? 0.4 : 1 }}
-                >
-                  Change
-                </button>
-              </div>
-            </div>
-
-            {/* Progress card — spring in with 150ms delay so the download button exits first */}
-            {isActive && (
-              <ProgressCard
-                status={download.status}
-                percent={download.percent}
-                speed={download.speed}
-                eta={download.eta}
-                total={download.total}
-                log={download.log}
-                error={download.error}
-                outputDir={outputDir}
-                onCancel={download.cancelDownload}
-                onReset={handleReset}
-              />
-            )}
-
-            {/* Empty state — stagger-3 */}
-            {!isActive && !videoInfoLoading && !videoInfo && !videoInfoError && (
-              <div className="glass p-8 flex flex-col items-center justify-center text-center gap-3 stagger-3">
-                <div className="text-3xl select-none" style={{ opacity: 0.15 }}>⬇</div>
-                <p style={{ color: 'rgba(255,255,255,0.25)', fontSize: 14 }}>Paste a URL and hit Download to get started.</p>
+            {/* Duration badge */}
+            {duration && (
+              <div style={{
+                position: 'absolute', bottom: 6, right: 6,
+                background: 'rgba(0,0,0,0.75)', borderRadius: 5, padding: '2px 6px',
+                fontSize: 10, fontWeight: 600, color: 'rgba(255,255,255,0.9)', fontFamily: 'monospace',
+              }}>
+                {duration}
               </div>
             )}
           </div>
         )}
 
-        {/* ── History view ───────────────────────────────────────────────── */}
-        {view === 'history' && <HistoryList />}
+        {/* Video title */}
+        {videoInfo?.title && (
+          <p
+            key={`title-${infoKey}`}
+            className="animate-spring-in-delay"
+            style={{
+              fontSize: 22, fontWeight: 700,
+              color: 'rgba(255,255,255,0.92)',
+              letterSpacing: '-0.5px',
+              textAlign: 'center',
+              maxWidth: 520,
+              lineHeight: 1.25,
+              margin: 0,
+            }}
+          >
+            {videoInfo.title}
+          </p>
+        )}
 
-      </main>
+        {/* Mode chips */}
+        <div style={{ display: 'flex', gap: 8 }}>
+          {['video', 'playlist'].map(m => (
+            <button
+              key={m}
+              onClick={() => setMode(m)}
+              style={{
+                padding: '8px 20px',
+                borderRadius: 999,
+                fontSize: 13, fontWeight: 500,
+                background: mode === m ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.07)',
+                border: `1px solid ${mode === m ? 'rgba(255,255,255,0.30)' : 'rgba(255,255,255,0.12)'}`,
+                color: mode === m ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.45)',
+                cursor: 'pointer',
+                transition: 'all 250ms cubic-bezier(0.34,1.4,0.64,1)',
+              }}
+            >
+              {m.charAt(0).toUpperCase() + m.slice(1)}
+            </button>
+          ))}
+        </div>
 
-      {/* Footer */}
-      <footer
-        className="px-8 py-3 flex items-center justify-between flex-shrink-0"
-        style={{ borderTop: '0.5px solid rgba(255,255,255,0.06)', fontSize: 11, color: 'rgba(255,255,255,0.2)' }}
-      >
-        <span>yt-dlp GUI</span>
-        <span>yt-dlp + ffmpeg required</span>
-      </footer>
+        {/* ── The Blob ─────────────────────────────────────────────────── */}
+        {/*
+          Two-layer structure:
+          • Outer wrapper: overflow: visible so the format dropdown (position: absolute)
+            can escape and render above the blob without being clipped.
+          • Inner clip shell: overflow: hidden + border-radius: 24px 24px 0 0 wraps only
+            the progress strip and textarea, so those get properly rounded top corners.
+          • Action bar lives outside the clip shell, inside the outer wrapper.
+        */}
+        <div style={{
+          width: 580,
+          borderRadius: 24,
+          background: 'rgba(18,18,22,0.92)',
+          border: '1px solid rgba(255,255,255,0.1)',
+          boxShadow: '0 24px 60px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.06)',
+          overflow: 'visible',
+          position: 'relative',
+        }}>
 
-      {/* Settings overlay */}
-      <SettingsPanel
-        isOpen={showSettings}
-        onClose={() => setShowSettings(false)}
-        outputDir={outputDir}
-        onOutputDirChange={setOutputDir}
-        defaultFormat={selectedFormat}
-        onDefaultFormatChange={handleDefaultFormatChange}
-      />
+          {/* Inner clip shell — clips progress strip + textarea to the rounded top corners */}
+          <div style={{ overflow: 'hidden', borderRadius: '24px 24px 0 0' }}>
+
+            {/* Progress strip — normal flow first child.
+                Track has border-radius matching the clip shell.
+                Fill left edge curves (24px 0 0 0), right edge stays square as it grows. */}
+            <div style={{
+              height: 2.5,
+              background: 'rgba(255,255,255,0.04)',
+            }}>
+              <div
+                className={isRunning ? 'bar-downloading' : ''}
+                style={{
+                  height: '100%',
+                  width: `${barWidth}%`,
+                  borderRadius: '24px 0 0 0',
+                  background: 'linear-gradient(90deg, #3b5bdb, #4cc9f0, #06d6a0)',
+                  boxShadow: barWidth > 0 ? '0 0 12px rgba(76,201,240,0.8), 0 0 24px rgba(59,91,219,0.5)' : 'none',
+                  transition: 'width 400ms cubic-bezier(0.25,0.46,0.45,0.94), opacity 1s ease',
+                  opacity: download.status === 'complete' ? 0 : 1,
+                }}
+              />
+            </div>
+
+            {/* Textarea */}
+            <textarea
+              ref={inputRef}
+              rows={3}
+              value={url}
+              onChange={handleUrlChange}
+              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleDownload() } }}
+              disabled={isRunning}
+              placeholder={mode === 'playlist' ? 'Paste a YouTube playlist URL…' : 'Paste a YouTube, Vimeo, or any video URL…'}
+              style={{
+                display: 'block',
+                width: '100%',
+                padding: '20px 20px 12px',
+                background: 'transparent',
+                border: 'none',
+                outline: 'none',
+                resize: 'none',
+                fontSize: 15,
+                color: 'rgba(255,255,255,0.75)',
+                caretColor: 'rgba(255,255,255,0.7)',
+                lineHeight: 1.5,
+                opacity: isRunning ? 0.5 : 1,
+              }}
+            />
+          </div>{/* /inner clip shell */}
+
+          {/* Status text while active */}
+          {isActive && (
+            <div style={{ padding: '6px 20px 8px' }}>
+              <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,0.35)' }}>
+                {download.status === 'downloading' && `${(download.percent ?? 0).toFixed(1)}%${download.total ? ` of ${download.total}` : ''}${download.speed ? `  ·  ${download.speed}` : ''}${download.eta ? `  ·  ETA ${download.eta}` : ''}`}
+                {download.status === 'processing'  && 'Merging streams with ffmpeg…'}
+                {download.status === 'complete'    && '✓ Download complete'}
+                {download.status === 'error'       && `⚠ ${download.error}`}
+              </p>
+            </div>
+          )}
+
+          {/* Action bar — outside the clip shell so the format dropdown can overflow upward */}
+          <div style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            padding: '10px 14px 12px',
+            borderTop: '0.5px solid rgba(255,255,255,0.05)',
+            position: 'relative',
+          }}>
+
+            {/* Left: Format + Folder buttons */}
+            <div style={{ display: 'flex', gap: 6, position: 'relative' }}>
+
+              {/* Format button — timestamp guard in FormatDropdown prevents the
+                  outside-click handler from firing within 50ms of the dropdown opening */}
+              <div style={{ position: 'relative' }}>
+                <PillButton
+                  onMouseDown={e => e.stopPropagation()}
+                  onClick={() => { showFmtDrop ? setShowFmtDrop(false) : openFmtDrop() }}
+                >
+                  {FMT_LABELS[selFormat] || selFormat}
+                </PillButton>
+                {showFmtDrop && (
+                  <FormatDropdown
+                    current={selFormat}
+                    onChange={id => setSelFormat(id)}
+                    onClose={() => setShowFmtDrop(false)}
+                  />
+                )}
+              </div>
+
+              {/* Folder button */}
+              <PillButton onClick={handlePickFolder}>
+                📁 {displayPath(outputDir)}
+              </PillButton>
+            </div>
+
+            {/* Right: Download / Cancel button */}
+            <DownloadButton
+              isRunning={isRunning}
+              isComplete={download.status === 'complete'}
+              isError={download.status === 'error'}
+              hasUrl={!!url.trim()}
+              onDownload={handleDownload}
+              onCancel={handleCancel}
+              onReset={() => { download.reset(); setUrl(''); setVideoInfo(null) }}
+            />
+          </div>
+        </div>
+
+      </div>{/* /scene */}
+
+      {/* ── Overlays ──────────────────────────────────────────────────── */}
+      {showHistory  && <HistoryOverlay  onClose={() => setShowHistory(false)}  />}
+      {showSettings && (
+        <SettingsOverlay
+          onClose={() => setShowSettings(false)}
+          outputDir={outputDir}
+          onOutputDirChange={setOutputDir}
+          defaultFormat={selFormat}
+          onDefaultFormatChange={setSelFormat}
+        />
+      )}
 
     </div>
+  )
+}
+
+// ── PillButton ────────────────────────────────────────────────────────────────
+
+function PillButton({ children, onClick, onMouseDown }) {
+  const [hov, setHov] = useState(false)
+  return (
+    <button
+      onClick={onClick}
+      onMouseDown={onMouseDown}
+      onMouseEnter={() => setHov(true)}
+      onMouseLeave={() => setHov(false)}
+      style={{
+        height: 32, borderRadius: 10,
+        background: hov ? 'rgba(255,255,255,0.11)' : 'rgba(255,255,255,0.07)',
+        border: '0.5px solid rgba(255,255,255,0.1)',
+        padding: '0 11px',
+        fontSize: 11, color: 'rgba(255,255,255,0.5)',
+        display: 'flex', alignItems: 'center', gap: 5,
+        cursor: 'pointer',
+        transform: hov ? 'scale(1.05)' : 'scale(1)',
+        transition: 'transform 250ms cubic-bezier(0.34,1.56,0.64,1), background 150ms',
+        whiteSpace: 'nowrap',
+        maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis',
+      }}
+    >
+      {children}
+    </button>
+  )
+}
+
+// ── DownloadButton ────────────────────────────────────────────────────────────
+
+function DownloadButton({ isRunning, isComplete, isError, hasUrl, onDownload, onCancel, onReset }) {
+  const [hov,     setHov]     = useState(false)
+  const [pressed, setPressed] = useState(false)
+
+  const isIdle = !isRunning && !isComplete && !isError
+
+  let label = '↑ Download'
+  if (isRunning) label = '✕ Cancel'
+  if (isComplete) label = '↺ New download'
+  if (isError)    label = '↺ Try again'
+
+  function handleClick() {
+    if (isRunning) { onCancel(); return }
+    if (isComplete || isError) { onReset(); return }
+    if (!hasUrl) return
+    setPressed(true)
+    setTimeout(() => setPressed(false), 80)
+    onDownload()
+  }
+
+  const showRed = hov && isIdle && hasUrl
+
+  return (
+    <button
+      onClick={handleClick}
+      onMouseEnter={() => setHov(true)}
+      onMouseLeave={() => setHov(false)}
+      style={{
+        height: 32, borderRadius: 10,
+        background: showRed ? 'rgba(200,40,40,0.8)' : 'rgba(255,255,255,0.1)',
+        border: `0.5px solid ${showRed ? 'rgba(200,40,40,0.6)' : 'rgba(255,255,255,0.18)'}`,
+        boxShadow: showRed ? '0 4px 16px rgba(200,40,40,0.4)' : 'none',
+        padding: '0 16px',
+        fontSize: 12, fontWeight: 600, color: 'rgba(255,255,255,0.9)',
+        display: 'flex', alignItems: 'center', gap: 6,
+        cursor: isIdle && !hasUrl ? 'not-allowed' : 'pointer',
+        opacity: isIdle && !hasUrl ? 0.4 : 1,
+        transform: pressed ? 'scale(0.94)' : 'scale(1)',
+        transition: 'transform 80ms ease, background 180ms cubic-bezier(0.34,1.56,0.64,1), border-color 180ms ease, box-shadow 180ms ease',
+        whiteSpace: 'nowrap',
+      }}
+    >
+      {label}
+    </button>
   )
 }
