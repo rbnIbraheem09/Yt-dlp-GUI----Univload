@@ -9,9 +9,9 @@
     "dev": "concurrently -k -n RENDERER,ELECTRON -c cyan,yellow \"vite\" \"wait-on http://localhost:5173 && electron .\"",
     "build:renderer": "vite build",
     "build": "vite build && electron-builder",
-    "build:mac": "vite build && electron-builder --mac",
-    "build:win": "vite build && electron-builder --win",
-    "build:linux": "vite build && electron-builder --linux",
+    "build:mac": "vite build && electron-builder --mac --publish never",
+    "build:win": "vite build && electron-builder --win --publish never",
+    "build:linux": "vite build && electron-builder --linux --publish never",
     "preview": "vite preview"
   },
   "keywords": [],
