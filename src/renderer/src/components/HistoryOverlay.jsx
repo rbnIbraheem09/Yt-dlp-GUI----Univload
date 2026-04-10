@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react'
 
 const FORMAT_LABELS = {
   'mp4-best': 'Best Quality',
+  '4k':       '4K Ultra HD',
   '1080p':    '1080p MP4',
   '720p':     '720p MP4',
   '480p':     '480p MP4',

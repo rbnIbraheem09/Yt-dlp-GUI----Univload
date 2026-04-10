@@ -120,12 +120,13 @@ export default function SettingsOverlay({ onClose, outputDir, onOutputDirChange,
   }
 
   const FORMAT_OPTIONS = [
-    { id: 'mp4-best', label: 'Best Quality',  sub: 'auto' },
-    { id: '1080p',    label: '1080p',          sub: 'MP4'  },
-    { id: '720p',     label: '720p',           sub: 'MP4'  },
-    { id: '480p',     label: '480p',           sub: 'MP4'  },
-    { id: 'm4a',      label: 'M4A Audio',      sub: ''     },
-    { id: 'mp3',      label: 'MP3 Audio',      sub: ''     },
+    { id: 'mp4-best', label: 'Best Quality',  sub: 'auto'       },
+    { id: '4k',       label: '4K Ultra HD',   sub: 'WebM · VP9' },
+    { id: '1080p',    label: '1080p',         sub: 'MP4'        },
+    { id: '720p',     label: '720p',          sub: 'MP4'        },
+    { id: '480p',     label: '480p',          sub: 'MP4'        },
+    { id: 'm4a',      label: 'M4A Audio',     sub: ''           },
+    { id: 'mp3',      label: 'MP3 Audio',     sub: ''           },
   ]
 
   const backdropAnim = closing

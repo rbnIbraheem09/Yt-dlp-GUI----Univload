@@ -2,12 +2,13 @@ import { useState, useEffect } from 'react'
 
 // All the format options the UI exposes, mapped to the IDs downloader.js understands.
 export const FORMAT_OPTIONS = [
-  { id: 'mp4-best', label: 'Best Quality',  sub: 'MP4 · up to 1080p' },
-  { id: '1080p',    label: '1080p',          sub: 'MP4'               },
-  { id: '720p',     label: '720p',           sub: 'MP4'               },
-  { id: '480p',     label: '480p',           sub: 'MP4'               },
-  { id: 'm4a',      label: 'M4A Audio',      sub: 'Best for Apple Music' },
-  { id: 'mp3',      label: 'MP3 Audio',      sub: 'Universal'         },
+  { id: 'mp4-best', label: 'Best Quality',  sub: 'MP4 · up to 1080p'  },
+  { id: '4k',       label: '4K Ultra HD',   sub: 'WebM · VP9/AV1'     },
+  { id: '1080p',    label: '1080p',         sub: 'MP4'                },
+  { id: '720p',     label: '720p',          sub: 'MP4'                },
+  { id: '480p',     label: '480p',          sub: 'MP4'                },
+  { id: 'm4a',      label: 'M4A Audio',     sub: 'Best for Apple Music' },
+  { id: 'mp3',      label: 'MP3 Audio',     sub: 'Universal'          },
 ]
 
 const INITIAL_STATE = {

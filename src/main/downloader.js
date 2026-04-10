@@ -94,6 +94,7 @@ function fetchVideoInfo(url) {
             thumbnail: json.thumbnail || null,
             duration:  json.duration  || null,
             uploader:  json.uploader  || json.channel || null,
+            height:    json.height    || null,   // max resolution of the video
           })
         } catch {
           reject(new Error('Could not parse video info'))
@@ -117,6 +118,12 @@ function buildArgs(url, formatId, outputDir) {
       return ['-t', 'mp3', '--embed-thumbnail', '--embed-metadata', ...common, url]
     case 'm4a':
       return ['-x', '--audio-format', 'm4a', '--embed-thumbnail', '--embed-metadata', ...common, url]
+    case '4k':
+      return [
+        '-f', 'bestvideo[height<=2160][vcodec^=vp9]+bestaudio/bestvideo[height<=2160][vcodec^=av01]+bestaudio/bestvideo[height<=2160]+bestaudio/best',
+        '--merge-output-format', 'webm',
+        ...common, url,
+      ]
     case '1080p':
       return ['-f', 'bestvideo[height<=1080]+bestaudio', '--merge-output-format', 'mp4', ...common, url]
     case '720p':

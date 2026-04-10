@@ -218,6 +218,43 @@ function registerHandlers() {
     shell.openPath(dir)
   })
 
+  // ── Supported sites ───────────────────────────────────────────────────────
+
+  ipcMain.handle('get-supported-sites', () => {
+    return new Promise(resolve => {
+      exec('yt-dlp --list-extractors', { env: spawnEnv, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+        if (!err && stdout.trim()) {
+          const sites = stdout
+            .split('\n')
+            .map(l => l.trim())
+            .filter(Boolean)
+            .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))
+          return resolve(sites)
+        }
+        // Fallback: read bundled markdown file
+        const mdPath = app.isPackaged
+          ? path.join(process.resourcesPath, 'app', 'dist', 'renderer', 'supportedsites.md')
+          : path.join(__dirname, '../../src/renderer/public/supportedsites.md')
+        try {
+          const md = fs.readFileSync(mdPath, 'utf8')
+          const sites = md
+            .split('\n')
+            .filter(l => /^ - \*\*/.test(l))
+            .map(l => {
+              // Extract the bold site name: " - **SiteName**: description..."
+              const m = l.match(/^ - \*\*([^*]+)\*\*/)
+              return m ? m[1].trim() : null
+            })
+            .filter(Boolean)
+            .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))
+          resolve(sites)
+        } catch {
+          resolve([])
+        }
+      })
+    })
+  })
+
   // ── Onboarding ────────────────────────────────────────────────────────────
 
   ipcMain.handle('check-onboarding', () => store.get('onboardingComplete', false))

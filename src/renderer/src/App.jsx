@@ -4,7 +4,8 @@ import HistoryOverlay  from './components/HistoryOverlay'
 import SettingsOverlay from './components/SettingsOverlay'
 import DependencyCheck from './components/DependencyCheck'
 import AppIcon         from './components/AppIcon'
-import OnboardingFlow  from './components/OnboardingFlow'
+import OnboardingFlow        from './components/OnboardingFlow'
+import SupportedSitesOverlay from './components/SupportedSitesOverlay'
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -26,6 +27,7 @@ function formatDuration(sec) {
 
 const FMT_LABELS = {
   'mp4-best': '🎬 Best · MP4',
+  '4k':       '🎬 4K · WebM',
   '1080p':    '🎬 1080p · MP4',
   '720p':     '🎬 720p · MP4',
   '480p':     '🎬 480p · MP4',
@@ -41,7 +43,7 @@ const FMT_LABELS = {
 // but the dropdown's z-index keeps it visually above everything.
 // Toggle: button click stops propagation so the document handler never fires on
 // the same click that opened the menu.
-function FormatDropdown({ current, onChange, onClose }) {
+function FormatDropdown({ current, onChange, onClose, videoHeight }) {
   const ref = useRef(null)
 
   useEffect(() => {
@@ -52,6 +54,9 @@ function FormatDropdown({ current, onChange, onClose }) {
     return () => document.removeEventListener('mousedown', handler)
   }, [onClose])
 
+  // True when we know the video's max res is below 1440p
+  const video4kUnavailable = videoHeight !== null && videoHeight < 1440
+
   return (
     <div
       ref={ref}
@@ -60,7 +65,9 @@ function FormatDropdown({ current, onChange, onClose }) {
         position: 'absolute',
         bottom: 'calc(100% + 8px)',
         left: 0,
-        width: 220,
+        width: 230,
+        maxHeight: 320,
+        overflowY: 'auto',
         background: 'rgba(22,22,28,0.98)',
         border: '0.5px solid rgba(255,255,255,0.12)',
         borderRadius: 14,
@@ -83,10 +90,22 @@ function FormatDropdown({ current, onChange, onClose }) {
             cursor: 'pointer',
           }}
         >
-          <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.8)' }}>{fmt.label}</span>
-          {current === fmt.id && <span style={{ fontSize: 13, color: 'rgba(100,200,120,0.85)' }}>✓</span>}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1 }}>
+            <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.8)' }}>{fmt.label}</span>
+            {fmt.id === '4k' && video4kUnavailable && (
+              <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.28)' }}>Not available for this video</span>
+            )}
+          </div>
+          {current === fmt.id && <span style={{ fontSize: 13, color: 'rgba(100,200,120,0.85)', flexShrink: 0 }}>✓</span>}
         </button>
       ))}
+
+      {/* 4K warning — only when 4K is selected */}
+      {current === '4k' && (
+        <p style={{ fontSize: 10, color: 'rgba(255,200,80,0.6)', padding: '6px 4px 0', margin: 0, lineHeight: 1.4 }}>
+          ⚠ 4K downloads are large (2–8 GB) and output as WebM format
+        </p>
+      )}
     </div>
   )
 }
@@ -147,6 +166,7 @@ export default function App() {
   // ── UI state ───────────────────────────────────────────────────────────
   const [showHistory,  setShowHistory]  = useState(false)
   const [showSettings, setShowSettings] = useState(false)
+  const [showSites,    setShowSites]    = useState(false)
   const [showFmtDrop,  setShowFmtDrop]  = useState(false)
   const fmtOpenedAt = useRef(0)
 
@@ -371,6 +391,14 @@ export default function App() {
       {/* ── Top-right icon buttons ────────────────────────────────────── */}
       <div style={{ position: 'absolute', top: 18, right: 18, display: 'flex', gap: 8, zIndex: 10, WebkitAppRegion: 'no-drag' }}>
         <IconButton onClick={() => setShowHistory(true)}  title="History">⏱</IconButton>
+        <IconButton onClick={() => setShowSites(true)}    title="Supported Sites">
+          {/* List icon SVG */}
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="1" y="2"  width="12" height="1.5" rx="0.75" fill="currentColor"/>
+            <rect x="1" y="6"  width="12" height="1.5" rx="0.75" fill="currentColor"/>
+            <rect x="1" y="10" width="12" height="1.5" rx="0.75" fill="currentColor"/>
+          </svg>
+        </IconButton>
         <IconButton onClick={() => setShowSettings(true)} title="Settings">⚙</IconButton>
       </div>
 
@@ -578,6 +606,7 @@ export default function App() {
                     current={selFormat}
                     onChange={id => setSelFormat(id)}
                     onClose={() => setShowFmtDrop(false)}
+                    videoHeight={videoInfo ? videoInfo.height : null}
                   />
                 )}
               </div>
@@ -605,6 +634,7 @@ export default function App() {
 
       {/* ── Overlays ──────────────────────────────────────────────────── */}
       {showHistory  && <HistoryOverlay  onClose={() => setShowHistory(false)}  />}
+      {showSites    && <SupportedSitesOverlay onClose={() => setShowSites(false)} />}
       {showSettings && (
         <SettingsOverlay
           onClose={() => setShowSettings(false)}

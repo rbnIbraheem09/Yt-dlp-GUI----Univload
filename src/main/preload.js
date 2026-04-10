@@ -50,6 +50,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onMenuOpenSettings: (cb) => ipcRenderer.on('menu-open-settings', () => cb()),
   onMenuDownloadNew:  (cb) => ipcRenderer.on('menu-download-new',  () => cb()),
 
+  // ── Supported sites ───────────────────────────────────────────────────────
+  getSupportedSites: () => ipcRenderer.invoke('get-supported-sites'),
+
   // ── Onboarding ────────────────────────────────────────────────────────────
   checkOnboarding:    ()   => ipcRenderer.invoke('check-onboarding'),
   completeOnboarding: ()   => ipcRenderer.invoke('complete-onboarding'),
